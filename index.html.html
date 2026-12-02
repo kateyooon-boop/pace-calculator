@@ -1,0 +1,275 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>러닝 페이스 계산기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: single column, calculator cards on top, 5-minute finish-time table below. */
+:root {
+  --bg: #f6f7f4;
+  --surface: #ffffff;
+  --fg: #1d2420;
+  --muted: #69736d;
+  --line: #dfe4df;
+  --accent: #1f9d63;
+  --accent-fg: #ffffff;
+  --accent-soft: #e4f4ec;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111513;
+    --surface: #1a1f1c;
+    --fg: #eef2ee;
+    --muted: #9aa59e;
+    --line: #2c342f;
+    --accent: #3fc487;
+    --accent-fg: #0d1210;
+    --accent-soft: #1f3329;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111513;
+  --surface: #1a1f1c;
+  --fg: #eef2ee;
+  --muted: #9aa59e;
+  --line: #2c342f;
+  --accent: #3fc487;
+  --accent-fg: #0d1210;
+  --accent-soft: #1f3329;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+.wrap { max-width: 640px; margin: 0 auto; display: grid; gap: 20px; min-width: 0; }
+header h1 { margin: 0 0 4px; font-size: 1.6rem; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+.card h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.card .hint { margin: 0 0 14px; color: var(--muted); font-size: 0.85rem; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label { font-size: 0.8rem; color: var(--muted); }
+.field input, .field select {
+  width: 100%;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+}
+.field input:focus-visible, .field select:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+.result {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.error { color: #c0392b; font-size: 0.85rem; margin: 10px 0 0; min-height: 1.2em; }
+.table-scroll { overflow-x: auto; margin-top: 12px; max-height: 420px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+th, td { padding: 9px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; font-size: 0.8rem; position: sticky; top: 0; background: var(--surface); }
+td:first-child, th:first-child { text-align: left; }
+tr.hl td { background: var(--accent-soft); }
+.note { color: var(--muted); font-size: 0.8rem; margin: 10px 0 0; }
+@media (max-width: 420px) {
+  .fields { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>러닝 페이스 계산기</h1>
+    <p>거리, 시간, 페이스 중 두 가지를 넣으면 나머지를 계산해요.</p>
+  </header>
+
+  <section class="card">
+    <h2>페이스 구하기</h2>
+    <p class="hint">거리와 완주 시간을 넣으면 1km당 페이스가 나와요.</p>
+    <div class="fields">
+      <div class="field"><label for="p1-dist">거리 (km)</label><input id="p1-dist" inputmode="decimal" placeholder="10"></div>
+      <div class="field"><label for="p1-time">완주 시간 (h:mm:ss 또는 mm:ss)</label><input id="p1-time" placeholder="50:00"></div>
+    </div>
+    <div class="row">
+      <button id="btn-pace">계산</button>
+      <span class="result" id="out-pace">-</span>
+    </div>
+    <p class="error" id="err-pace"></p>
+  </section>
+
+  <section class="card">
+    <h2>완주 시간 구하기</h2>
+    <p class="hint">거리와 목표 페이스를 넣으면 예상 완주 시간이 나와요.</p>
+    <div class="fields">
+      <div class="field"><label for="p2-dist">거리 (km)</label><input id="p2-dist" inputmode="decimal" placeholder="21.0975"></div>
+      <div class="field"><label for="p2-pace">페이스 (분:초 /km)</label><input id="p2-pace" placeholder="5:30"></div>
+    </div>
+    <div class="row">
+      <button id="btn-time">계산</button>
+      <span class="result" id="out-time">-</span>
+    </div>
+    <p class="error" id="err-time"></p>
+  </section>
+
+  <section class="card">
+    <h2>달린 거리 구하기</h2>
+    <p class="hint">시간과 페이스를 넣으면 달릴 수 있는 거리가 나와요.</p>
+    <div class="fields">
+      <div class="field"><label for="p3-time">시간 (h:mm:ss 또는 mm:ss)</label><input id="p3-time" placeholder="30:00"></div>
+      <div class="field"><label for="p3-pace">페이스 (분:초 /km)</label><input id="p3-pace" placeholder="6:00"></div>
+    </div>
+    <div class="row">
+      <button id="btn-dist">계산</button>
+      <span class="result" id="out-dist">-</span>
+    </div>
+    <p class="error" id="err-dist"></p>
+  </section>
+
+  <section class="card">
+    <h2>목표 시간별 페이스표</h2>
+    <p class="hint">거리를 고르면 5분 간격 완주 시간마다 필요한 페이스를 보여줘요.</p>
+    <div class="field">
+      <label for="dist-select">거리</label>
+      <select id="dist-select"></select>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>완주 시간</th><th>페이스 /km</th></tr>
+        </thead>
+        <tbody id="pace-table"></tbody>
+      </table>
+    </div>
+    <p class="note">하프 21.0975km, 풀코스 42.195km 기준이에요. 실제 기록은 코스와 컨디션에 따라 달라질 수 있어요.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  // Parse "mm:ss" or "h:mm:ss" into seconds. Returns NaN on bad input.
+  function parseTime(str) {
+    var parts = String(str).trim().split(':');
+    if (parts.length < 2 || parts.length > 3) return NaN;
+    var nums = parts.map(function (p) { return p === '' ? NaN : Number(p); });
+    if (nums.some(function (n) { return !isFinite(n) || n < 0; })) return NaN;
+    if (nums.length === 2) return nums[0] * 60 + nums[1];
+    return nums[0] * 3600 + nums[1] * 60 + nums[2];
+  }
+
+  // Format seconds as h:mm:ss (or m:ss when under an hour).
+  function fmtTime(sec) {
+    sec = Math.round(sec);
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var ss = (s < 10 ? '0' : '') + s;
+    if (h > 0) return h + ':' + (m < 10 ? '0' : '') + m + ':' + ss;
+    return m + ':' + ss;
+  }
+
+  // Format pace seconds per km as m:ss.
+  function fmtPace(secPerKm) {
+    secPerKm = Math.round(secPerKm);
+    var m = Math.floor(secPerKm / 60);
+    var s = secPerKm % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function num(id) { return Number(document.getElementById(id).value.replace(',', '.')); }
+  function raw(id) { return document.getElementById(id).value; }
+  function show(outId, errId, outText, errText) {
+    document.getElementById(outId).textContent = outText;
+    document.getElementById(errId).textContent = errText || '';
+  }
+
+  // 1) distance + time -> pace
+  document.getElementById('btn-pace').addEventListener('click', function () {
+    var d = num('p1-dist'), t = parseTime(raw('p1-time'));
+    if (!(d > 0) || isNaN(t)) return show('out-pace', 'err-pace', '-', '거리와 시간을 올바르게 입력해 주세요.');
+    show('out-pace', 'err-pace', fmtPace(t / d) + ' /km', '');
+  });
+
+  // 2) distance + pace -> finish time
+  document.getElementById('btn-time').addEventListener('click', function () {
+    var d = num('p2-dist'), p = parseTime(raw('p2-pace'));
+    if (!(d > 0) || isNaN(p)) return show('out-time', 'err-time', '-', '거리와 페이스를 올바르게 입력해 주세요.');
+    show('out-time', 'err-time', fmtTime(d * p), '');
+  });
+
+  // 3) time + pace -> distance
+  document.getElementById('btn-dist').addEventListener('click', function () {
+    var t = parseTime(raw('p3-time')), p = parseTime(raw('p3-pace'));
+    if (isNaN(t) || !(p > 0)) return show('out-dist', 'err-dist', '-', '시간과 페이스를 올바르게 입력해 주세요.');
+    show('out-dist', 'err-dist', (t / p).toFixed(2) + ' km', '');
+  });
+
+  // Reference table: for each distance, finish times in 5-minute steps and the pace they require.
+  var ranges = [
+    { label: '5km', dist: 5, from: 20 * 60, to: 40 * 60, def: true },
+    { label: '10km', dist: 10, from: 40 * 60, to: 70 * 60 },
+    { label: '하프 (21.0975km)', dist: 21.0975, from: 90 * 60, to: 150 * 60 },
+    { label: '풀코스 (42.195km)', dist: 42.195, from: 180 * 60, to: 330 * 60 }
+  ];
+  var select = document.getElementById('dist-select');
+  var tbody = document.getElementById('pace-table');
+
+  function renderTable(idx) {
+    var r = ranges[idx];
+    var rows = '';
+    for (var t = r.from; t <= r.to; t += 5 * 60) {
+      rows += '<tr><td>' + fmtTime(t) + '</td><td>' + fmtPace(t / r.dist) + '</td></tr>';
+    }
+    tbody.innerHTML = rows;
+  }
+
+  ranges.forEach(function (r, i) {
+    var opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = r.label;
+    if (r.def) opt.selected = true;
+    select.appendChild(opt);
+  });
+  select.addEventListener('change', function () { renderTable(Number(select.value)); });
+  renderTable(0);
+})();
+</script>
+</body>
+</html>
+
+</body></html>
